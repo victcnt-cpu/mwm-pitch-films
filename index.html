@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MWM × Ainos — 嗅覺 AI 影片</title>
+<style>
+  :root{
+    --ink:#02040A;--white:#F2F6F7;--slate:#8894A0;--dim:#55606C;
+    --aqua:#45E3D2;--blue:#5AA6FF;--amber:#FFB25A;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%;background:var(--ink)}
+  body{color:var(--white);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+    padding:clamp(28px,7vw,80px) clamp(20px,6vw,60px) 60px;
+    background:radial-gradient(120% 80% at 50% -10%, #0a141c 0%, var(--ink) 60%);}
+  .wrap{max-width:920px;margin:0 auto}
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.35em;text-transform:uppercase;
+    color:var(--aqua);margin-bottom:18px;}
+  h1{font-size:clamp(28px,4.5vw,44px);font-weight:700;letter-spacing:-.01em;line-height:1.25;
+    text-wrap:balance;margin-bottom:14px;}
+  .sub{color:var(--slate);font-size:clamp(15px,1.8vw,18px);line-height:1.7;max-width:60ch;margin-bottom:48px;}
+  .grid{display:flex;flex-direction:column;gap:16px;}
+  a.card{display:flex;align-items:center;gap:20px;text-decoration:none;color:inherit;
+    padding:22px 24px;border:1px solid #1c2833;border-radius:14px;
+    background:linear-gradient(180deg,rgba(255,255,255,.02),transparent);
+    transition:border-color .25s,background .25s,transform .25s;}
+  a.card:hover{border-color:var(--aqua);background:rgba(69,227,210,.05);transform:translateY(-2px);}
+  .num{font-family:var(--mono);font-size:13px;color:var(--dim);letter-spacing:.1em;
+    width:34px;flex:0 0 auto;}
+  .card-body{flex:1;min-width:0;}
+  .card-title{font-size:clamp(17px,2vw,20px);font-weight:650;margin-bottom:5px;}
+  .card-desc{color:var(--slate);font-size:14px;line-height:1.55;}
+  .card-len{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.05em;
+    flex:0 0 auto;white-space:nowrap;}
+  .arrow{color:var(--aqua);font-size:20px;flex:0 0 auto;}
+  footer{margin-top:60px;padding-top:24px;border-top:1px solid #1c2833;
+    font-family:var(--mono);font-size:11px;letter-spacing:.15em;color:var(--dim);}
+</style>
+
+<div class="wrap">
+  <div class="eyebrow">Ainos · MWM Olfactory AI</div>
+  <h1>用 AI 理解氣味的世界</h1>
+  <p class="sub">三支關於嗅覺基礎建設與世界模型的短片。點選下方任一支即可直接在瀏覽器中播放,支援桌面與手機。</p>
+
+  <div class="grid">
+    <a class="card" href="03_chemical_intelligence.html">
+      <span class="num">01</span>
+      <span class="card-body">
+        <div class="card-title">The Foundations of Chemical Intelligence</div>
+        <div class="card-desc">從「Reality 一直存在」出發,談科技革命即理解革命,再收斂到電子鼻與嗅覺世界模型。</div>
+      </span>
+      <span class="card-len">~7 min</span>
+      <span class="arrow">→</span>
+    </a>
+
+    <a class="card" href="02_room_world_model.html">
+      <span class="num">02</span>
+      <span class="card-body">
+        <div class="card-title">固定場域 · 嗅覺世界模型</div>
+        <div class="card-desc">從一間房間的因果推理鏈,講到固定場域是世界模型的最小學習單位。</div>
+      </span>
+      <span class="card-len">~2.5 min</span>
+      <span class="arrow">→</span>
+    </a>
+
+    <a class="card" href="01_vision_film_olfactory_infrastructure.html">
+      <span class="num">03</span>
+      <span class="card-body">
+        <div class="card-title">嗅覺基礎建設 · Vision Film</div>
+        <div class="card-desc">給投資人與客戶的願景短片:氣味是最被低估的感知維度,以及數據飛輪的商業模式。</div>
+      </span>
+      <span class="card-len">~2.3 min</span>
+      <span class="arrow">→</span>
+    </a>
+  </div>
+
+  <footer>MWM · OLFACTORY AI &nbsp;·&nbsp; A PRODUCTION OF AINOS</footer>
+</div>

@@ -1,0 +1,617 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MWM — 固定場域 · 嗅覺世界模型</title>
+<style>
+  :root{
+    --ink:#02040A;--white:#F2F6F7;--slate:#8894A0;--dim:#55606C;
+    --aqua:#45E3D2;--blue:#5AA6FF;--amber:#FFB25A;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+    --ease:cubic-bezier(.4,.0,.2,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#000}
+  body{color:var(--white);font-family:var(--sans);-webkit-font-smoothing:antialiased;}
+  #stage{position:fixed;inset:0;z-index:0;display:block}
+
+  .cap{position:fixed;left:50%;z-index:3;pointer-events:none;width:min(1000px,90vw);
+    text-align:center;opacity:0;transition:opacity 1.1s var(--ease);}
+  .cap.show{opacity:1}
+  .cap.center{top:50%;transform:translate(-50%,-50%);}
+  .cap.top{top:15%;transform:translateX(-50%);}
+  .cap.bottom{bottom:13%;transform:translateX(-50%);}
+  .cap .line{display:block;font-weight:400;line-height:1.55;letter-spacing:.1em;
+    font-size:clamp(20px,3vw,40px);text-wrap:balance;
+    filter:blur(12px);opacity:0;transform:translateY(10px);
+    transition:filter 1.3s var(--ease),opacity 1.3s var(--ease),transform 1.3s var(--ease);}
+  .cap.show .line{filter:blur(0);opacity:1;transform:none;}
+  .cap.show .line:nth-child(2){transition-delay:.14s}
+  .cap.show .line:nth-child(3){transition-delay:.28s}
+  .cap.show .line:nth-child(4){transition-delay:.42s}
+  .cap .sm{font-size:clamp(13px,1.5vw,19px);letter-spacing:.2em;color:var(--slate);font-weight:300;}
+  .cap .kw{color:var(--aqua)}
+  .cap .kw2{color:var(--amber)}
+  .cap b{font-weight:600;color:#fff}
+
+  .logo-zh{font-weight:700;letter-spacing:.2em;font-size:clamp(28px,4.6vw,58px);
+    background:linear-gradient(100deg,var(--aqua),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .logo-en{font-family:var(--mono);letter-spacing:.4em;text-transform:uppercase;
+    font-size:clamp(11px,1.3vw,16px);color:var(--white);margin-top:.4em;font-weight:500;}
+  .logo-tag{font-family:var(--mono);letter-spacing:.22em;text-transform:uppercase;
+    font-size:clamp(10px,1.05vw,13px);color:var(--slate);margin-top:1.3em;line-height:1.9}
+
+  .brand{position:fixed;top:clamp(18px,3vh,30px);left:clamp(22px,5vw,44px);z-index:4;
+    font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--dim);}
+  .brand b{color:var(--slate);font-weight:700}
+
+  .hud{position:fixed;left:0;right:0;bottom:0;z-index:5;transition:opacity .6s ease;}
+  .hud.hide{opacity:0}
+  .bar{height:2px;background:rgba(255,255,255,.07);position:relative}
+  .bar .fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,var(--aqua),var(--blue));}
+  .ctrls{display:flex;align-items:center;justify-content:center;gap:20px;padding:15px;}
+  button{font-family:var(--mono);background:none;border:none;color:var(--slate);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:color .25s;font-size:14px;}
+  button:hover{color:#fff}
+  .play{width:36px;height:36px;border:1px solid #223040;border-radius:50%;color:#fff;background:rgba(8,14,22,.55)}
+  .play:hover{border-color:var(--aqua)}
+  .play svg{width:13px;height:13px;fill:currentColor}
+  .snd{font-size:15px;letter-spacing:0}
+  :focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
+  @media (prefers-reduced-motion:reduce){.cap .line{transition-duration:.4s;filter:none}}
+</style>
+
+<canvas id="stage"></canvas>
+<div class="brand"><b>MWM</b> · OLFACTORY WORLD MODEL</div>
+<div class="cap" id="cap"></div>
+
+<div class="hud" id="hud">
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="ctrls">
+    <button id="back" aria-label="上一幕">«</button>
+    <button class="play" id="play" aria-label="播放/暫停"></button>
+    <button id="fwd" aria-label="下一幕">»</button>
+    <button class="snd" id="snd" aria-label="聲音">🔇</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const cv=document.getElementById('stage'),ctx=cv.getContext('2d');
+  const cap=document.getElementById('cap'),fill=document.getElementById('fill');
+  const hud=document.getElementById('hud'),playBtn=document.getElementById('play'),sndBtn=document.getElementById('snd');
+  let W=0,H=0,S=0,cx=0,cy=0,DPR=1;
+
+  const C={aqua:'69,227,210',blue:'90,166,255',amber:'255,178,90',white:'242,246,247',dim:'85,96,108',slate:'136,148,160'};
+  const TAU=Math.PI*2;
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const eOut=t=>1-Math.pow(1-t,3);
+  const eInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+  const seg=(p,a,b)=>clamp((p-a)/(b-a),0,1);
+
+  // ---------------- timeline ----------------
+  const ACTS=[
+    {n:'R1',dur:8, r:renderOpen},
+    {n:'R2',dur:20,r:renderRoom},
+    {n:'R3',dur:20,r:renderChain},
+    {n:'R4',dur:20,r:renderUp},
+    {n:'R5',dur:22,r:renderDown},
+    {n:'R6',dur:20,r:renderInvariant},
+    {n:'R7',dur:22,r:renderScale},
+    {n:'R8',dur:18,r:renderPipeline},
+  ];
+  const AS=[];{let a=0;for(const x of ACTS){AS.push(a);a+=x.dur;}}
+  const TOTAL=ACTS.reduce((s,a)=>s+a.dur,0);
+  const bound=[...AS,TOTAL];
+
+  const L=(...a)=>a.map(s=>'<span class="line">'+s+'</span>').join('');
+  const CUES=[
+    {s:1.0,e:7.2,p:'center',h:L('每一個房間,','都有自己的模型。')},
+
+    {s:9.2,e:14,p:'top',h:L('早上七點,工廠茶水間。')},
+    {s:15,e:20.5,p:'top',h:L('電子鼻,聞到了——','<span class="kw">豆漿的氣味</span>。')},
+    {s:21.5,e:27.5,p:'bottom',h:L('氣味,只是<span class="kw">觀測值</span>(Observation)。')},
+
+    {s:29.5,e:35,p:'top',h:L('事件,才是真正的<span class="kw2">狀態</span>(State)。')},
+    {s:36,e:41.5,p:'top',h:L('一杯豆漿,牽出一條因果鏈——')},
+    {s:42.5,e:47.5,p:'top',h:L('沒吃早餐<span class="sm">(因)</span> → 喝豆漿<span class="sm">(事件)</span> → 神智不清<span class="sm">(果)</span>')},
+
+    {s:49.5,e:55,p:'top',h:L('由氣味,可知道當下事件。')},
+    {s:56,e:62,p:'top',h:L('由成千上萬的事件,可推出<span class="kw">世界如何運轉</span>。')},
+    {s:63,e:67.5,p:'bottom',h:L('開門的頻率、跌倒後擦藥的順序——都藏在氣味裡。')},
+
+    {s:69.5,e:75,p:'top',h:L('巨觀的變化,來自<span class="kw2">微觀的規律</span>。')},
+    {s:76,e:81.5,p:'top',h:L('機油劣化 · 焦糖反應 · 橡膠磨損——')},
+    {s:82.5,e:89,p:'top',h:L('每一絲氣味,都被<span class="kw">物理與化學</span>釘在現實之中。')},
+
+    {s:91.5,e:97,p:'top',h:L('每天的氣味都不同。')},
+    {s:98,e:104,p:'top',h:L('但支配氣味產生的<span class="kw">規律</span>,相對穩定。')},
+    {s:105,e:109.5,p:'top',h:L('Transformer 學的不是資料,是資料背後的<span class="kw2">不變</span>。')},
+
+    {s:111.5,e:117,p:'bottom',h:L('固定場域,是世界模型<span class="kw">最小的學習單位</span>。')},
+    {s:118,e:124,p:'bottom',h:L('房間 → 建築 → 工廠 → 城市——')},
+    {s:125,e:131,p:'bottom',h:L('場域越多,模型的<span class="kw2">解析度</span>越高。')},
+
+    {s:133.5,e:140,p:'center',h:L('固定場域 → 場域世界模型 → 跨場域知識遷移')},
+    {s:141,e:147,p:'center',h:L('→ 嗅覺 Foundation Model → <span class="kw">全球嗅覺世界模型</span>')},
+    {s:148,e:150,p:'center',h:
+      '<span class="line logo-zh">嗅覺世界模型</span>'+
+      '<span class="line logo-en">Olfactory World Model</span>'+
+      '<span class="line logo-tag">From One Room,<br>to The Whole World.</span>'},
+  ];
+
+  // ---------------- helpers ----------------
+  function glowDot(x,y,r,col,a){
+    ctx.beginPath();ctx.arc(x,y,r*3,0,TAU);ctx.fillStyle='rgba('+col+','+(a*.12)+')';ctx.fill();
+    ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fillStyle='rgba('+col+','+a+')';ctx.fill();}
+  function gline(x1,y1,x2,y2,col,a,w){ctx.strokeStyle='rgba('+col+','+a+')';ctx.lineWidth=w||1;
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+  function garc(x,y,x2,y2,col,a,w,bend){
+    const mx=(x+x2)/2, my=(y+y2)/2 - bend;
+    ctx.strokeStyle='rgba('+col+','+a+')';ctx.lineWidth=w||1;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(mx,my,x2,y2);ctx.stroke();
+    return {x:mx,y:my};
+  }
+  function ctext(t,x,y,size,col,a,ls){if(a<=0.003)return;ctx.save();ctx.globalAlpha=a;ctx.fillStyle='rgb('+col+')';
+    ctx.font='600 '+size+'px -apple-system,"Microsoft JhengHei",sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    try{if(ls)ctx.letterSpacing=ls+'px';}catch(e){}
+    ctx.fillText(t,x,y);ctx.restore();}
+  function dashCircle(x,y,r,col,a,dash){ctx.save();ctx.setLineDash(dash||[3,5]);
+    ctx.strokeStyle='rgba('+col+','+a+')';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke();ctx.restore();}
+
+  // ---------------- constellation walker ----------------
+  function drawWalker(footX,footY,H,phase,opts){
+    opts=opts||{};const col=opts.col||C.white;const a=opts.a==null?0.9:opts.a;
+    const hipY=footY-H*0.52, shY=footY-H*0.84, headY=footY-H*0.97, headR=H*0.075;
+    const lean=opts.lean||0;
+    const swing=opts.walking? Math.sin(phase)*H*0.16 : 0;
+    const lfoot=footX+swing+lean, rfoot=footX-swing+lean;
+    ctx.globalCompositeOperation='lighter';
+    // legs
+    gline(footX+lean*.4,hipY,lfoot,footY,col,a*0.8,1.4);
+    gline(footX+lean*.4,hipY,rfoot,footY,col,a*0.8,1.4);
+    glowDot(lfoot,footY,H*0.045,col,a);glowDot(rfoot,footY,H*0.045,col,a);
+    // torso
+    gline(footX+lean*.4,hipY,footX+lean*.7,shY,col,a*0.85,1.6);
+    glowDot(footX+lean*.4,hipY,H*0.05,col,a*0.9);
+    // arms
+    if(opts.holdCup){
+      const handX=footX+lean*.7+H*0.22, handY=shY+H*0.18;
+      gline(footX+lean*.7,shY,handX,handY,col,a*0.8,1.3);
+      glowDot(handX,handY,H*0.04,col,a);
+      gline(footX+lean*.7,shY,footX+lean*.7-H*0.12,shY+H*0.2,col,a*0.7,1.3);
+      glowDot(footX+lean*.7-H*0.12,shY+H*0.2,H*0.04,col,a*0.85);
+      opts._handX=handX;opts._handY=handY;
+    } else {
+      const asw=opts.walking? -Math.sin(phase)*H*0.14 : 0;
+      gline(footX+lean*.7,shY,footX+lean*.7+H*0.1+asw,shY+H*0.22,col,a*0.75,1.3);
+      gline(footX+lean*.7,shY,footX+lean*.7-H*0.1-asw,shY+H*0.22,col,a*0.75,1.3);
+    }
+    // shoulder+head
+    glowDot(footX+lean*.7,shY,H*0.05,col,a*0.9);
+    gline(footX+lean*.7,shY,footX+lean*.75,headY+headR,col,a*0.85,1.4);
+    glowDot(footX+lean*.75,headY,headR,col,a);
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  // ---------------- room scene primitives ----------------
+  let room={};
+  function computeRoom(){
+    room.x=cx-S*0.42; room.y=cy-S*0.26; room.w=S*0.84; room.h=S*0.46;
+    room.floorY=room.y+room.h; room.doorX=room.x+S*0.03;
+    room.counterX=room.x+room.w*0.74; room.counterW=S*0.11; room.counterH=S*0.075;
+    room.sensorX=room.counterX+room.counterW*0.5; room.sensorY=room.y+S*0.06;
+  }
+  function drawRoom(a,doorOpenA){
+    ctx.save();ctx.setLineDash([2,5]);ctx.lineWidth=1;ctx.strokeStyle='rgba('+C.dim+','+a+')';
+    ctx.beginPath();
+    ctx.moveTo(room.x,room.floorY);ctx.lineTo(room.x,room.y);                  // left wall (has door gap drawn over)
+    ctx.moveTo(room.x,room.y);ctx.lineTo(room.x+room.w,room.y);                // back wall
+    ctx.moveTo(room.x+room.w,room.y);ctx.lineTo(room.x+room.w,room.floorY);    // right wall
+    ctx.stroke();
+    ctx.setLineDash([]);ctx.strokeStyle='rgba('+C.slate+','+(a*0.6)+')';
+    ctx.beginPath();ctx.moveTo(room.x-S*0.02,room.floorY);ctx.lineTo(room.x+room.w+S*0.02,room.floorY);ctx.stroke();
+    ctx.restore();
+    // door leaf (opens outward as doorOpenA -> 1)
+    const dAng=lerp(0,-0.9,doorOpenA);
+    ctx.save();ctx.translate(room.doorX,room.floorY);ctx.rotate(dAng);
+    gline(0,0,0,-S*0.16,C.blue,a*0.7,1.4);
+    ctx.restore();
+    // counter
+    ctx.strokeStyle='rgba('+C.slate+','+(a*0.75)+')';ctx.lineWidth=1.3;
+    ctx.strokeRect(room.counterX,room.floorY-room.counterH,room.counterW,room.counterH);
+    // sensor chip on wall above counter
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    ctx.strokeStyle='rgba('+C.aqua+','+(a*0.85)+')';ctx.lineWidth=1.3;
+    ctx.strokeRect(room.sensorX-S*0.014,room.sensorY-S*0.014,S*0.028,S*0.028);
+    glowDot(room.sensorX,room.sensorY,S*0.006,C.aqua,a*0.9);
+    ctx.restore();
+  }
+  function sensorPulse(t,active,intensity){
+    if(!active)return;
+    ctx.globalCompositeOperation='lighter';
+    for(let k=0;k<3;k++){const ph=(t*0.6+k/3)%1;
+      dashCircle(room.sensorX,room.sensorY,S*0.02+ph*S*0.05,C.aqua,(1-ph)*0.4*intensity,[2,4]);}
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  // ---------------- Act renderers ----------------
+  function renderOpen(p,t){
+    ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<50;i++){const a=i/50*TAU+t*0.05,rr=S*0.30+((i%6)*S*0.01);
+      const al=(0.15+0.1*Math.sin(t+i))*eOut(clamp(p*2,0,1));
+      glowDot(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr*0.7,1,C.dim,al);}
+    // a single room square forming at center
+    const app=eOut(clamp((p-0.35)*1.8,0,1));
+    if(app>0.01){ctx.strokeStyle='rgba('+C.aqua+','+(app*0.7)+')';ctx.lineWidth=1.4;
+      const hw=S*0.05*app;ctx.strokeRect(cx-hw,cy-hw*0.8,hw*2,hw*1.6);}
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  function renderRoom(p,t){
+    computeRoom();
+    const fadeIn=eOut(clamp(p*8,0,1));
+    // walking phase mapping
+    const walkS=0.12, walkE=0.45, pourS=0.45, pourE=0.60;
+    const doorOpenA = seg(p,0.02,0.14)*(1-seg(p,0.40,0.50));
+    drawRoom(fadeIn,clamp(doorOpenA,0,1));
+
+    let footX, walking=false, holdCup=false, lean=0;
+    if(p<walkS){footX=room.doorX+S*0.01;}
+    else if(p<walkE){const wp=seg(p,walkS,walkE);footX=lerp(room.doorX+S*0.01,room.counterX-S*0.03,eInOut(wp));walking=true;lean=Math.sin(t*8)*1.2;}
+    else {footX=room.counterX-S*0.03;holdCup=true;}
+    const phase=t*8;
+    if(fadeIn>0.05) drawWalker(footX,room.floorY,S*0.16,phase,{col:C.white,a:fadeIn*0.95,walking:walking&&!reduce,holdCup:holdCup,lean:walking?lean:0});
+
+    // cup on counter always visible once arrived
+    if(p>=walkE-0.02){
+      const cupX=room.counterX+room.counterW*0.25, cupY=room.floorY-room.counterH-S*0.006;
+      ctx.globalCompositeOperation='lighter';
+      ctx.strokeStyle='rgba('+C.amber+',0.8)';ctx.lineWidth=1.2;
+      ctx.strokeRect(cupX-S*0.012,cupY-S*0.02,S*0.024,S*0.02);
+      ctx.globalCompositeOperation='source-over';
+
+      // plume: spawns after pourS, drifts up then toward sensor
+      if(p>=pourS){
+        const NPLUME=26;
+        ctx.globalCompositeOperation='lighter';
+        let arrived=0;
+        for(let i=0;i<NPLUME;i++){
+          const spawn=pourS+ (i/NPLUME)*0.34;
+          if(p<spawn)continue;
+          const age=clamp((p-spawn)/ (1-spawn), 0,1);
+          const riseY=lerp(cupY, room.sensorY+S*0.02, eOut(age));
+          const driftX=lerp(cupX, room.sensorX, eOut(clamp(age*1.3,0,1)));
+          const wob=Math.sin(t*3+i)*S*0.006*(1-age*0.5);
+          const al=(1-age*0.35)*0.75;
+          glowDot(driftX+wob, riseY, 1.3, i%4===0?C.aqua:C.amber, al);
+          if(age>0.85)arrived++;
+        }
+        ctx.globalCompositeOperation='source-over';
+        sensorPulse(t, arrived>2, clamp(arrived/12,0,1));
+      }
+    }
+  }
+
+  function renderChain(p,t){
+    const y=cy-S*0.02, gap=S*0.24, x0=cx-gap;
+    // nodes: cause(x0-gap) -- event(x0) -- effect(x0+gap); observation below event
+    const causeX=x0-gap, eventX=x0, effectX=x0+gap, obsX=x0, obsY=y+S*0.16;
+    ctx.globalCompositeOperation='lighter';
+    // event + observation always shown (carried from R2)
+    glowDot(eventX,y,3.2,C.aqua,0.95);
+    glowDot(obsX,obsY,2.4,C.amber,0.85);
+    ctx.save();ctx.setLineDash([2,4]);gline(eventX,y+S*0.01,obsX,obsY-S*0.02,C.amber,0.5,1);ctx.restore();
+    ctext('觀測:氣味',obsX,obsY+S*0.03,Math.max(11,S*0.015),C.slate,0.8,1);
+    ctext('事件:喝豆漿',eventX,y-S*0.045,Math.max(12,S*0.017),C.white,0.9,1);
+
+    const ca=eOut(seg(p,0.15,0.48));
+    if(ca>0.01){
+      glowDot(causeX,y,3,C.blue,ca*0.9);
+      gline(causeX+S*0.02,y,eventX-S*0.02,y,C.blue,ca*0.5,1.4);
+      ctext('因:沒吃早餐',causeX,y-S*0.045,Math.max(12,S*0.017),C.blue,ca*0.9,1);
+    }
+    const ea=eOut(seg(p,0.48,0.80));
+    if(ea>0.01){
+      const pulse=0.7+0.3*Math.sin(t*3);
+      glowDot(effectX,y,3*pulse,C.amber,ea*0.95);
+      gline(eventX+S*0.02,y,effectX-S*0.02,y,C.amber,ea*0.5,1.4);
+      ctext('果:神智不清 · 工安風險',effectX,y-S*0.045,Math.max(12,S*0.017),C.amber,ea*0.95,1);
+    }
+    ctx.globalCompositeOperation='source-over';
+    if(p>0.85){
+      const a=eOut(seg(p,0.85,1));
+      ctext('氣味是觀測,事件是狀態,物理化學是狀態演化的規律。',cx,y+S*0.28,Math.max(12,S*0.016),C.slate,a*0.85,0.5);
+    }
+  }
+
+  function doorIcon(x,y,s,open,a){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    ctx.strokeStyle='rgba('+C.slate+','+a+')';ctx.lineWidth=1.2;ctx.strokeRect(x-s*.4,y-s*.6,s*.8,s*1.2);
+    ctx.translate(x-s*.4,y+s*.6);ctx.rotate(open?-0.7:0);
+    ctx.strokeStyle='rgba('+C.aqua+','+(a*(open?1:0.4))+')';gline(0,0,0,-s*1.2,C.aqua,a*(open?0.9:0.3),1.3);
+    ctx.restore();ctx.globalCompositeOperation='source-over';
+  }
+  function fallIcon(x,y,s,a){
+    ctx.save();ctx.translate(x,y);ctx.rotate(-1.35);
+    drawWalker(0,0,s,0,{col:C.amber,a:a,walking:false});
+    ctx.restore();
+  }
+  function bandageIcon(x,y,s,a){
+    ctx.globalCompositeOperation='lighter';
+    ctx.strokeStyle='rgba('+C.aqua+','+a+')';ctx.lineWidth=2.2;
+    gline(x-s*.28,y,x+s*.28,y,C.aqua,a,2.2);gline(x,y-s*.28,x,y+s*.28,C.aqua,a,2.2);
+    ctx.globalCompositeOperation='source-over';
+  }
+  function renderUp(p,t){
+    const a1=1-eOut(seg(p,0.42,0.55));
+    if(a1>0.01){
+      const n=14, x0=cx-S*0.38, gap=S*0.76/(n-1), y=cy-S*0.06;
+      const bars=[3,1,4,2,5,2,6,3,7,4,8,5,9,6];
+      for(let i=0;i<n;i++){const x=x0+i*gap;
+        const flashed=(p*40+i*0.7)%6<1;
+        doorIcon(x,y,S*0.03,flashed,a1*(0.4+ (flashed?0.6:0)));
+        const bh=bars[i]*S*0.01*eOut(clamp(p*1.8,0,1));
+        ctx.globalCompositeOperation='lighter';
+        ctx.fillStyle='rgba('+C.blue+','+(a1*0.6)+')';
+        ctx.fillRect(x-S*0.008,y+S*0.09,S*0.016,bh);
+        ctx.globalCompositeOperation='source-over';
+      }
+      ctext('開門頻率', cx, cy+S*0.16, Math.max(12,S*0.016), C.slate, a1*0.85,1);
+    }
+    const a2=eOut(seg(p,0.5,0.68));
+    if(a2>0.01){
+      const y=cy, x1=cx-S*0.12, x2=cx+S*0.12;
+      fallIcon(x1,y,S*0.09,a2);
+      bandageIcon(x2,y,S*0.05,a2);
+      ctx.globalCompositeOperation='lighter';
+      gline(x1+S*0.05,y,x2-S*0.05,y,C.slate,a2*0.5,1.2);
+      ctx.globalCompositeOperation='source-over';
+      ctext('跌倒 → 擦藥',cx,y+S*0.13,Math.max(12,S*0.017),C.white,a2*0.9,1);
+      ctext('事件序列,藏在氣味裡',cx,y+S*0.19,Math.max(11,S*0.015),C.slate,a2*0.75,0.5);
+    }
+  }
+
+  function moleculeChain(x0,y,gap,n,fn,a){
+    ctx.globalCompositeOperation='lighter';
+    const pts=[];for(let i=0;i<n;i++)pts.push(fn(i));
+    for(let i=0;i<n-1;i++){const A=pts[i],B=pts[i+1];
+      gline(x0+i*gap+A.dx,y+A.dy,x0+(i+1)*gap+B.dx,y+B.dy,A.col,a*A.linkA,1.3);}
+    for(let i=0;i<n;i++){const P=pts[i];glowDot(x0+i*gap+P.dx,y+P.dy,2.4,P.col,a);}
+    ctx.globalCompositeOperation='source-over';
+  }
+  function gearIcon(x,y,s,a){ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(x,y);
+    ctx.strokeStyle='rgba('+C.slate+','+a+')';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,0,s*.5,0,TAU);ctx.stroke();
+    for(let i=0;i<8;i++){const ang=i/8*TAU;ctx.save();ctx.rotate(ang);gline(0,-s*.5,0,-s*.68,C.slate,a,1.4);ctx.restore();}
+    ctx.restore();ctx.globalCompositeOperation='source-over';}
+  function potIcon(x,y,s,a,heat){ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(x,y);
+    ctx.strokeStyle='rgba('+C.slate+','+a+')';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(-s*.5,0);ctx.lineTo(-s*.36,s*.42);ctx.lineTo(s*.36,s*.42);ctx.lineTo(s*.5,0);ctx.stroke();
+    for(let i=-1;i<=1;i++){const wob=Math.sin(Date.now()*0.002+i)*3;
+      ctx.strokeStyle='rgba('+C.amber+','+(a*heat*0.6)+')';
+      ctx.beginPath();ctx.moveTo(i*s*.2,-s*.05);ctx.quadraticCurveTo(i*s*.2+wob,-s*.35,i*s*.2,-s*.6);ctx.stroke();}
+    ctx.restore();ctx.globalCompositeOperation='source-over';}
+  function tireIcon(x,y,s,a){ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(x,y);
+    ctx.strokeStyle='rgba('+C.slate+','+a+')';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,0,s*.5,0,TAU);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,s*.2,0,TAU);ctx.stroke();
+    ctx.strokeStyle='rgba('+C.dim+','+(a*0.6)+')';ctx.setLineDash([3,4]);
+    ctx.beginPath();ctx.moveTo(-s*.9,s*.55);ctx.lineTo(s*.9,s*.55);ctx.stroke();ctx.setLineDash([]);
+    ctx.restore();ctx.globalCompositeOperation='source-over';}
+
+  function renderDown(p,t){
+    const S1=seg(p,0,0.36),S1f=1-seg(p,0.30,0.38);
+    const S2=seg(p,0.32,0.68),S2f=1-seg(p,0.62,0.70);
+    const S3=seg(p,0.64,1.0);
+    const y=cy-S*0.06, x0=cx-S*0.16, gap=S*0.08;
+
+    if(S1>0&&S1f>0){const a=Math.min(S1,S1f)*1.3+0.001,al=clamp(a,0,1);
+      gearIcon(cx,cy-S*0.19,S*0.08,al*0.9);
+      moleculeChain(x0,y,gap,5,i=>({dx:0,dy:0,col:C.blue,linkA: (i===2? (1-clamp((S1-0.4)*3,0,1)) : 0.8)}),al);
+      if(S1>0.55){const brk=clamp((S1-0.55)*4,0,1);
+        ctx.globalCompositeOperation='lighter';
+        glowDot(x0+2*gap+brk*S*0.02,y,3,C.amber,al*(1-brk*0.3));
+        ctx.globalCompositeOperation='source-over';}
+      ctext('機油劣化 → 分子氧化與斷裂',cx,cy+S*0.12,Math.max(12,S*0.016),C.slate,al*0.9,0.5);
+    }
+    if(S2>0&&S2f>0){const al=clamp(Math.min(S2,S2f)*1.3,0,1);
+      potIcon(cx,cy-S*0.19,S*0.09,al,0.9);
+      moleculeChain(x0,y,gap,5,i=>{const br=lerp(255,255,0);const t2=clamp(S2*1.4,0,1);
+        return {dx:Math.sin(t*3+i)*2*t2,dy:Math.cos(t*2+i)*2*t2,col: t2>0.5?C.amber:C.blue,linkA:0.8};},al);
+      ctext('烹飪反應 → 焦糖化',cx,cy+S*0.12,Math.max(12,S*0.016),C.slate,al*0.9,0.5);
+    }
+    if(S3>0){const al=clamp(S3*1.4,0,1);
+      tireIcon(cx,cy-S*0.19,S*0.09,al);
+      moleculeChain(x0,y,gap,5,i=>({dx:Math.sin(t*6+i*1.3)*3*al,dy:Math.cos(t*5+i)*2*al,col:C.blue,linkA:0.75}),al);
+      ctext('煞車與輪胎 → 分子形變',cx,cy+S*0.12,Math.max(12,S*0.016),C.slate,al*0.9,0.5);
+    }
+  }
+
+  // ghost trails for invariant-discovery act
+  let trails=[];
+  function buildTrails(){
+    trails=[];
+    for(let k=0;k<5;k++){
+      const jy=(Math.random()-0.5)*0.10, jx=(Math.random()-0.5)*0.06, dly=Math.random()*0.14;
+      trails.push({jy,jx,dly,seed:k});
+    }
+  }
+  function trailPoint(tr,tt){
+    const x0=-0.34+tr.jx, y0=0.30, x1=0.30+tr.jx*0.6, y1=-0.10+tr.jy;
+    const mx=lerp(x0,x1,0.5)+tr.jy*0.3, my=lerp(y0,y1,0.5)-0.14+tr.jx*0.4;
+    const ax=lerp(lerp(x0,mx,tt),lerp(mx,x1,tt),tt);
+    const ay=lerp(lerp(y0,my,tt),lerp(my,y1,tt),tt);
+    return {x:ax,y:ay};
+  }
+  function renderInvariant(p,t){
+    computeRoom();
+    drawRoom(0.28,0);
+    const R=S*0.34;
+    ctx.globalCompositeOperation='lighter';
+    trails.forEach((tr,ti)=>{
+      const reveal=clamp(p*1.35-ti*0.10,0,1);if(reveal<=0)return;
+      let prev=null;
+      for(let s=0;s<=24;s++){const tt=s/24;if(tt>reveal)break;
+        const pt=trailPoint(tr,tt);const x=cx+pt.x*R,y=cy+pt.y*R*0.8;
+        if(prev)gline(prev.x,prev.y,x,y,C.dim,0.35,1);
+        prev={x,y};}
+    });
+    // mesh connections at fixed fractions once most trails revealed
+    const meshA=clamp((p-0.35)*1.6,0,1);
+    if(meshA>0.01){
+      [0.25,0.5,0.75].forEach(tt=>{
+        for(let i=0;i<trails.length-1;i++){
+          const A=trailPoint(trails[i],tt), B=trailPoint(trails[i+1],tt);
+          const ax=cx+A.x*R, ay=cy+A.y*R*0.8, bx=cx+B.x*R, by=cy+B.y*R*0.8;
+          const pulse=0.4+0.4*Math.sin(t*2+i+tt*6);
+          gline(ax,ay,bx,by,C.aqua,meshA*0.12*pulse,0.8);
+        }
+      });
+    }
+    // central invariant node
+    const na=eOut(clamp((p-0.55)*2.2,0,1));
+    if(na>0.01){
+      const r=S*0.02+na*S*0.02;
+      glowDot(cx,cy-S*0.02,r,C.aqua,0.9);
+      ctext('此房間的規律  f(x)',cx,cy-S*0.02-S*0.09,Math.max(13,S*0.018),C.white,na*0.95,1);
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  function renderScale(p,t){
+    const s1=seg(p,0,0.28), s1f=1-seg(p,0.22,0.30);
+    const s2=seg(p,0.24,0.52), s2f=1-seg(p,0.46,0.54);
+    const s3=seg(p,0.48,0.76), s3f=1-seg(p,0.70,0.78);
+    const s4=seg(p,0.72,1.0);
+    ctx.globalCompositeOperation='lighter';
+    if(s1>0&&s1f>0){const a=clamp(Math.min(s1,s1f)*1.4,0,1);
+      glowDot(cx,cy,4,C.aqua,a);
+      ctx.strokeStyle='rgba('+C.aqua+','+(a*0.6)+')';ctx.lineWidth=1.2;ctx.strokeRect(cx-S*0.05,cy-S*0.04,S*0.1,S*0.08);
+      ctext('房間',cx,cy+S*0.09,Math.max(12,S*0.017),C.slate,a*0.9,1);
+    }
+    if(s2>0&&s2f>0){const a=clamp(Math.min(s2,s2f)*1.4,0,1);
+      const n=4,gap=S*0.09,x0=cx-gap*1.5,y0=cy-gap*1.5;
+      for(let r=0;r<n;r++)for(let c=0;c<n;c++){glowDot(x0+c*gap,y0+r*gap,2,C.aqua,a*0.85);}
+      ctext('建築',cx,cy+gap*1.5+S*0.05,Math.max(12,S*0.017),C.slate,a*0.9,1);
+    }
+    if(s3>0&&s3f>0){const a=clamp(Math.min(s3,s3f)*1.4,0,1);
+      const clusters=6,R2=S*0.24;
+      for(let cI=0;cI<clusters;cI++){const ang=cI/clusters*TAU;
+        const ccx=cx+Math.cos(ang)*R2, ccy=cy+Math.sin(ang)*R2*0.8;
+        for(let i=0;i<9;i++){const gx=(i%3-1)*S*0.018,gy=(Math.floor(i/3)-1)*S*0.018;
+          glowDot(ccx+gx,ccy+gy,1.4,i%4===0?C.amber:C.blue,a*0.8);}
+        gline(cx,cy,ccx,ccy,C.dim,a*0.25,1);
+      }
+      ctext('工廠 · 城市',cx,cy+R2+S*0.09,Math.max(12,S*0.017),C.slate,a*0.9,1);
+    }
+    if(s4>0){const a=clamp(s4*1.3,0,1),R3=S*0.30,rot=t*0.15;
+      for(let i=0;i<160;i++){const gy=1-(i/159)*2,gr=Math.sqrt(1-gy*gy),th=2.399963*i+rot;
+        const x=cx+Math.cos(th)*gr*R3, y=cy+gy*R3*0.92, z=Math.sin(th)*gr;
+        const d=(z+1)/2;glowDot(x,y,0.6+d*1.4,i%9===0?C.aqua:C.blue,a*(0.25+d*0.65));}
+      ctext('世界',cx,cy+R3+S*0.11,Math.max(13,S*0.019),C.white,a*0.9,2);
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  function renderPipeline(p,t){
+    const steps=['固定場域','場域世界模型','跨場域知識遷移','嗅覺 Foundation Model','全球嗅覺世界模型'];
+    const n=steps.length, y=cy-S*0.10, x0=cx-S*0.36, gap=S*0.72/(n-1);
+    ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<n;i++){
+      const on=clamp(p*n*1.15-i,0,1);if(on<=0)continue;
+      const x=x0+i*gap;
+      glowDot(x,y,2.6,i===n-1?C.amber:C.aqua,on*0.95);
+      ctext(steps[i],x,y+S*0.045,Math.max(10.5,S*0.0125),C.white,on*0.9,0.5);
+      if(i>0){const px=x0+(i-1)*gap;gline(px+S*0.02,y,x-S*0.02,y,C.aqua,on*0.4,1.2);}
+    }
+    ctx.globalCompositeOperation='source-over';
+    const logoA=eOut(clamp((p-0.62)*2.4,0,1));
+    if(logoA>0.01){
+      ctx.globalCompositeOperation='lighter';
+      const g=ctx.createRadialGradient(cx,cy+S*0.16,0,cx,cy+S*0.16,S*0.28);
+      g.addColorStop(0,'rgba('+C.aqua+','+(0.10*logoA)+')');g.addColorStop(1,'rgba('+C.aqua+',0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy+S*0.16,S*0.28,0,TAU);ctx.fill();
+      ctx.globalCompositeOperation='source-over';
+    }
+  }
+
+  // ---------------- engine ----------------
+  let T=0,last=performance.now(),playing=true,curCue=-2;
+  function actAt(tt){let i=0;for(;i<ACTS.length-1;i++){if(tt<AS[i+1])break;}return i;}
+  function cueAt(tt){for(let i=0;i<CUES.length;i++)if(tt>=CUES[i].s&&tt<CUES[i].e)return i;return -1;}
+  function showCue(i){curCue=i;if(i<0){cap.classList.remove('show');return;}
+    const c=CUES[i];cap.className='cap '+c.p;cap.innerHTML=c.h;void cap.offsetWidth;cap.classList.add('show');}
+  function boundaryFade(tt){let m=9;for(const b of bound){const d=Math.abs(tt-b);if(d<m)m=d;}
+    if(tt<0.8)m=Math.min(m,tt);const W2=0.65;return m<W2?1-m/W2:0;}
+
+  const ICON_PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  const ICON_PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+  const ICON_REPLAY='<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>';
+
+  function frame(now){
+    const dt=Math.min((now-last)/1000,0.05);last=now;
+    if(playing){T+=dt;if(T>=TOTAL){T=TOTAL;playing=false;playBtn.innerHTML=ICON_REPLAY;}}
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.fillStyle='#02040A';ctx.fillRect(0,0,W,H);
+
+    const ai=actAt(T);const a=ACTS[ai];const lp=clamp((T-AS[ai])/a.dur,0,1);
+    a.r(lp, now*0.001);
+
+    const bf=boundaryFade(T);
+    if(bf>0){ctx.fillStyle='rgba(2,4,10,'+bf+')';ctx.fillRect(0,0,W,H);}
+
+    const ci=cueAt(T);if(ci!==curCue)showCue(ci);
+    cap.style.opacity=(ci>=0&&bf<0.5)?'':(ci>=0?String(1-bf):'0');
+
+    fill.style.width=(T/TOTAL*100)+'%';
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------- audio (ambient hum) ----------------
+  let actx=null,gainNode=null,soundOn=false;
+  function initAudio(){
+    if(actx||reduce)return;
+    try{
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+      const bufSize=actx.sampleRate*2, buf=actx.createBuffer(1,bufSize,actx.sampleRate),d=buf.getChannelData(0);
+      let lastv=0;for(let i=0;i<bufSize;i++){const wn=Math.random()*2-1;lastv=(lastv+0.02*wn)/1.02;d[i]=lastv*3.2;}
+      const src=actx.createBufferSource();src.buffer=buf;src.loop=true;
+      const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=380;
+      gainNode=actx.createGain();gainNode.gain.value=0;
+      const lfo=actx.createOscillator();lfo.frequency.value=0.06;const lfoG=actx.createGain();lfoG.gain.value=140;
+      lfo.connect(lfoG);lfoG.connect(lp.frequency);lfo.start();
+      src.connect(lp);lp.connect(gainNode);gainNode.connect(actx.destination);src.start();
+    }catch(e){actx=null;}
+  }
+  function setSound(on){soundOn=on;sndBtn.textContent=on?'🔊':'🔇';
+    if(on){initAudio();if(actx){actx.resume();gainNode.gain.setTargetAtTime(0.055,actx.currentTime,1.2);}}
+    else if(gainNode){gainNode.gain.setTargetAtTime(0,actx.currentTime,0.4);}}
+  sndBtn.addEventListener('click',()=>setSound(!soundOn));
+
+  // ---------------- controls ----------------
+  function setPlay(pl){playing=pl;if(T>=TOTAL&&pl){T=0;curCue=-2;}playBtn.innerHTML=pl?ICON_PAUSE:ICON_PLAY;last=performance.now();}
+  playBtn.innerHTML=ICON_PAUSE;
+  playBtn.addEventListener('click',()=>setPlay(!playing));
+  document.getElementById('fwd').addEventListener('click',()=>{const i=Math.min(ACTS.length-1,actAt(T)+1);T=AS[i]+0.01;curCue=-2;});
+  document.getElementById('back').addEventListener('click',()=>{const c=actAt(T);const i=(T-AS[c]>1.5)?c:Math.max(0,c-1);T=AS[i]+0.01;curCue=-2;});
+  addEventListener('keydown',e=>{
+    if(e.code==='Space'){e.preventDefault();setPlay(!playing);}
+    else if(e.code==='ArrowRight'){const i=Math.min(ACTS.length-1,actAt(T)+1);T=AS[i]+0.01;curCue=-2;}
+    else if(e.code==='ArrowLeft'){const c=actAt(T);const i=(T-AS[c]>1.5)?c:Math.max(0,c-1);T=AS[i]+0.01;curCue=-2;}
+  });
+  let hideT=null;
+  function poke(){hud.classList.remove('hide');clearTimeout(hideT);hideT=setTimeout(()=>{if(playing)hud.classList.add('hide');},2800);}
+  addEventListener('mousemove',poke);addEventListener('touchstart',poke,{passive:true});poke();
+
+  // ---------------- resize ----------------
+  function resize(){
+    W=innerWidth;H=innerHeight;S=Math.min(W,H);cx=W/2;cy=H/2;DPR=Math.min(devicePixelRatio||1,2);
+    cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';
+    computeRoom();
+  }
+  addEventListener('resize',resize);resize();buildTrails();
+  requestAnimationFrame(frame);
+})();
+</script>
