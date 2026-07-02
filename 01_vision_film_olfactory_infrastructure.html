@@ -48,6 +48,14 @@
     font-family:var(--mono);font-size:11px;letter-spacing:.32em;color:var(--dim);}
   .brand b{color:var(--slate);font-weight:700}
 
+  .ainos-card{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:16px;opacity:0;pointer-events:none;}
+  .ainos-mark{width:clamp(70px,9vw,110px);height:auto;filter:drop-shadow(0 0 26px rgba(255,255,255,.10));}
+  .ainos-word{font-family:Georgia,"Times New Roman","Noto Serif TC",serif;
+    font-size:clamp(28px,4vw,46px);font-weight:600;color:var(--white);letter-spacing:.01em;}
+  .ainos-sub{font-family:var(--mono);font-size:clamp(10px,1.1vw,13px);letter-spacing:.4em;
+    text-transform:uppercase;color:var(--slate);}
+
   /* HUD */
   .hud{position:fixed;left:0;right:0;bottom:0;z-index:5;transition:opacity .6s ease;}
   .hud.hide{opacity:0}
@@ -66,6 +74,46 @@
 </style>
 
 <canvas id="stage"></canvas>
+
+<div class="ainos-card" id="ainosIntro">
+  <svg class="ainos-mark" viewBox="0 0 220 170" aria-hidden="true">
+    <defs>
+      <linearGradient id="cloudGrad1" x1="0%" y1="100%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#3fae63"/><stop offset="20%" stop-color="#d7d84a"/>
+        <stop offset="40%" stop-color="#f2a13c"/><stop offset="55%" stop-color="#e8483f"/>
+        <stop offset="70%" stop-color="#c93f8e"/><stop offset="85%" stop-color="#6f4fd6"/>
+        <stop offset="100%" stop-color="#3fa9e8"/>
+      </linearGradient>
+      <linearGradient id="flameGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#ffd23f"/><stop offset="100%" stop-color="#ff7a1a"/>
+      </linearGradient>
+    </defs>
+    <path d="M45,150 C15,150 5,115 25,98 C10,80 20,50 50,48 C55,20 95,8 118,28 C130,10 165,12 175,35 C200,38 205,68 185,82 C200,95 195,125 170,128 C168,150 135,158 115,145 C100,160 65,158 45,150 Z" fill="url(#cloudGrad1)"/>
+    <path d="M115,60 C130,50 132,75 120,85 C135,88 140,110 122,118 L122,135 L102,135 L102,118 C88,112 90,90 105,85 C95,78 98,58 115,60 Z" fill="url(#flameGrad1)"/>
+  </svg>
+  <div class="ainos-word">Ainos</div>
+  <div class="ainos-sub">Presents</div>
+</div>
+<div class="ainos-card" id="ainosOutro">
+  <svg class="ainos-mark" style="width:clamp(56px,7vw,86px)" viewBox="0 0 220 170" aria-hidden="true">
+    <defs>
+      <linearGradient id="cloudGrad2" x1="0%" y1="100%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#3fae63"/><stop offset="20%" stop-color="#d7d84a"/>
+        <stop offset="40%" stop-color="#f2a13c"/><stop offset="55%" stop-color="#e8483f"/>
+        <stop offset="70%" stop-color="#c93f8e"/><stop offset="85%" stop-color="#6f4fd6"/>
+        <stop offset="100%" stop-color="#3fa9e8"/>
+      </linearGradient>
+      <linearGradient id="flameGrad2" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#ffd23f"/><stop offset="100%" stop-color="#ff7a1a"/>
+      </linearGradient>
+    </defs>
+    <path d="M45,150 C15,150 5,115 25,98 C10,80 20,50 50,48 C55,20 95,8 118,28 C130,10 165,12 175,35 C200,38 205,68 185,82 C200,95 195,125 170,128 C168,150 135,158 115,145 C100,160 65,158 45,150 Z" fill="url(#cloudGrad2)"/>
+    <path d="M115,60 C130,50 132,75 120,85 C135,88 140,110 122,118 L122,135 L102,135 L102,118 C88,112 90,90 105,85 C95,78 98,58 115,60 Z" fill="url(#flameGrad2)"/>
+  </svg>
+  <div class="ainos-word" style="font-size:clamp(20px,2.6vw,30px)">Ainos</div>
+  <div class="ainos-sub">A Production of Ainos</div>
+</div>
+
 <div class="brand"><b>MWM</b> · OLFACTORY INFRASTRUCTURE</div>
 <div class="cap" id="cap"></div>
 
@@ -108,8 +156,13 @@
     {n:'A10',dur:16,r:renderLogo},
   ];
   const AS=[];{let a=0;for(const x of ACTS){AS.push(a);a+=x.dur;}}
-  const TOTAL=ACTS.reduce((s,a)=>s+a.dur,0);
-  const bound=[...AS,TOTAL];
+  const CONTENT_TOTAL=ACTS.reduce((s,a)=>s+a.dur,0);
+  const bound=[...AS,CONTENT_TOTAL];
+  const INTRO_DUR=5, OUTRO_DUR=7;
+  const TOTAL=INTRO_DUR+CONTENT_TOTAL+OUTRO_DUR;
+  const NAV=[0,...AS.map(a=>a+INTRO_DUR),TOTAL];
+  const ainosIntro=document.getElementById('ainosIntro'), ainosOutro=document.getElementById('ainosOutro');
+  function envelope(t,dur,fin,fout){if(t<fin)return clamp(t/fin,0,1);if(t>dur-fout)return clamp((dur-t)/fout,0,1);return 1;}
 
   // subtitle cues (absolute seconds)
   const L=(...a)=>a.map(s=>'<span class="line">'+s+'</span>').join('');
@@ -474,17 +527,29 @@
     ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.fillStyle='#02040A';ctx.fillRect(0,0,W,H);
 
-    const ai=actAt(T);const a=ACTS[ai];const lp=clamp((T-AS[ai])/a.dur,0,1);
-    a.r(lp, now*0.001);
+    if(T<INTRO_DUR){
+      ainosIntro.style.opacity=envelope(T,INTRO_DUR,1.2,1.0);
+      ainosOutro.style.opacity=0;cap.style.opacity='0';
+    } else if(T>=INTRO_DUR+CONTENT_TOTAL){
+      ainosIntro.style.opacity=0;
+      const ot=T-(INTRO_DUR+CONTENT_TOTAL);
+      ainosOutro.style.opacity=envelope(ot,OUTRO_DUR,1.0,1.5);cap.style.opacity='0';
+    } else {
+      ainosIntro.style.opacity=0;ainosOutro.style.opacity=0;
+      const ct=T-INTRO_DUR;
 
-    // dip-to-black transitions
-    const bf=boundaryFade(T);
-    if(bf>0){ctx.fillStyle='rgba(2,4,10,'+bf+')';ctx.fillRect(0,0,W,H);}
+      const ai=actAt(ct);const a=ACTS[ai];const lp=clamp((ct-AS[ai])/a.dur,0,1);
+      a.r(lp, now*0.001);
 
-    // subtitle
-    const ci=cueAt(T);if(ci!==curCue)showCue(ci);
-    // fade subtitle near boundary too
-    cap.style.opacity = (ci>=0 && bf<0.5)?'' : (ci>=0?String(1-bf):'0');
+      // dip-to-black transitions
+      const bf=boundaryFade(ct);
+      if(bf>0){ctx.fillStyle='rgba(2,4,10,'+bf+')';ctx.fillRect(0,0,W,H);}
+
+      // subtitle
+      const ci=cueAt(ct);if(ci!==curCue)showCue(ci);
+      // fade subtitle near boundary too
+      cap.style.opacity = (ci>=0 && bf<0.5)?'' : (ci>=0?String(1-bf):'0');
+    }
 
     fill.style.width=(T/TOTAL*100)+'%';
     requestAnimationFrame(frame);
@@ -518,12 +583,16 @@
   function setPlay(pl){playing=pl;if(T>=TOTAL&&pl){T=0;curCue=-2;}playBtn.innerHTML=pl?ICON_PAUSE:ICON_PLAY;last=performance.now();}
   playBtn.innerHTML=ICON_PAUSE;
   playBtn.addEventListener('click',()=>setPlay(!playing));
-  document.getElementById('fwd').addEventListener('click',()=>{const i=Math.min(ACTS.length-1,actAt(T)+1);T=AS[i]+0.01;curCue=-2;});
-  document.getElementById('back').addEventListener('click',()=>{const c=actAt(T);const i=(T-AS[c]>1.5)?c:Math.max(0,c-1);T=AS[i]+0.01;curCue=-2;});
+  document.getElementById('fwd').addEventListener('click',()=>{
+    let i=0;for(;i<NAV.length-1;i++){if(T<NAV[i+1])break;}
+    T=NAV[Math.min(NAV.length-1,i+1)]+0.01;curCue=-2;});
+  document.getElementById('back').addEventListener('click',()=>{
+    let i=0;for(;i<NAV.length-1;i++){if(T<NAV[i+1])break;}
+    const cs=NAV[i];T=(T-cs>1.5)?cs+0.01:NAV[Math.max(0,i-1)]+0.01;curCue=-2;});
   addEventListener('keydown',e=>{
     if(e.code==='Space'){e.preventDefault();setPlay(!playing);}
-    else if(e.code==='ArrowRight'){const i=Math.min(ACTS.length-1,actAt(T)+1);T=AS[i]+0.01;curCue=-2;}
-    else if(e.code==='ArrowLeft'){const c=actAt(T);const i=(T-AS[c]>1.5)?c:Math.max(0,c-1);T=AS[i]+0.01;curCue=-2;}
+    else if(e.code==='ArrowRight')document.getElementById('fwd').click();
+    else if(e.code==='ArrowLeft')document.getElementById('back').click();
   });
   let hideT=null;
   function poke(){hud.classList.remove('hide');clearTimeout(hideT);hideT=setTimeout(()=>{if(playing)hud.classList.add('hide');},2800);}
